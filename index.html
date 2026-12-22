@@ -1,102 +1,341 @@
 
-
 <!DOCTYPE html>
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Samurai Fighter</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SAMURAI FIGHTER</title>
 <style>
-body{margin:0;background:#111827;color:white;text-align:center;font-family:Arial}
-h1{color:orange}
-canvas{width:95%;max-width:800px;background:#26334a;border:3px solid orange}
-button{padding:12px 20px;margin:5px;background:#e85d36;color:white;border:0;border-radius:8px;font-size:17px}
+*{box-sizing:border-box}
+body{
+ margin:0;background:#101522;color:white;
+ font-family:Arial,sans-serif;text-align:center;
+}
+h1{color:#ffbd45;text-shadow:0 0 12px orange}
+#game{
+ width:100%;max-width:900px;height:auto;
+ border:3px solid #d99b36;background:#202a40;
+ display:block;margin:auto;
+}
+.panel{margin:10px auto;max-width:900px}
+button{
+ border:0;border-radius:8px;padding:12px 17px;
+ margin:4px;background:#e34d38;color:white;
+ font-size:16px;font-weight:bold;cursor:pointer;
+}
+button:active{background:#ffb13b}
+#status{font-size:20px;color:#ffd36b}
+.hp{
+ display:inline-block;width:38%;height:18px;
+ background:#444;border:1px solid white;
+ vertical-align:middle;margin:5px;
+}
+.hp div{height:100%;background:#39d46c;width:100%}
+.controls{max-width:650px;margin:10px auto}
 </style>
 </head>
 <body>
 <h1>⚔ SAMURAI FIGHTER ⚔</h1>
-<p>HP <span id="hp">100</span>　CPU HP <span id="cpuHp">100</span></p>
-<canvas id="game" width="800" height="400"></canvas>
-<p>A/D 移動　W ジャンプ　S ガード　J パンチ　K キック　L 必殺技</p>
-<button onclick="start()">START</button>
-<button onclick="attack(8)">パンチ</button>
-<button onclick="attack(15)">キック</button>
-<button onclick="attack(30)">必殺技</button>
+
+<div class="panel">
+ PLAYER <span id="pnum">100</span>
+ <div class="hp"><div id="pbar"></div></div>
+ CPU <span id="enum">100</span>
+ <div class="hp"><div id="ebar"></div></div>
+</div>
+
+<canvas id="game" width="900" height="450"></canvas>
+
+<div id="status">STARTを押してゲーム開始！</div>
+
+<div class="panel">
+<button onclick="startGame()">START / RESTART</button>
+</div>
+
+<div class="controls">
+<button onclick="move(-1)">← 左</button>
+<button onclick="jump()">ジャンプ</button>
+<button onclick="move(1)">右 →</button>
+<button onclick="guard()">ガード</button>
+<button onclick="hit('punch')">パンチ J</button>
+<button onclick="hit('kick')">キック K</button>
+<button onclick="hit('special')">必殺技 L</button>
+</div>
+
+<p>
+PC操作：A / D 移動　W ジャンプ　S ガード<br>
+J パンチ　K キック　L 必殺技
+</p>
+
 <script>
+"use strict";
+
 const canvas=document.getElementById("game");
 const ctx=canvas.getContext("2d");
-let player,cpu,playing=false,keys={},message="STARTを押そう！";
 
-function fighter(x,color){
- return {x,y:280,hp:100,color,vy:0,guard:false};
+let player,enemy;
+let active=false;
+let keys={};
+let effects=[];
+let lastTime=0;
+let message="STARTを押してゲーム開始！";
+
+function makeFighter(x,color,face){
+ return {
+  x:x,y:310,w:48,h:90,
+  color:color,face:face,
+  hp:100,vy:0,ground:true,
+  guard:false,attack:0,cooldown:0,
+  flash:0
+ };
 }
-function start(){
- player=fighter(150,"#29b6f6");
- cpu=fighter(600,"#ef5350");
- playing=true;message="FIGHT!";
+
+function startGame(){
+ player=makeFighter(200,"#32b9ff",1);
+ enemy=makeFighter(650,"#ff5050",-1);
+ effects=[];
+ active=true;
+ message="FIGHT!";
+ document.getElementById("status").textContent=message;
+ updateUI();
 }
-function attack(damage){
- if(!playing)return;
- if(Math.abs(player.x-cpu.x)<150){
-  if(!cpu.guard)cpu.hp=Math.max(0,cpu.hp-damage);
-  message="HIT!";
+
+function updateUI(){
+ if(!player||!enemy)return;
+ document.getElementById("pnum").textContent=player.hp;
+ document.getElementById("enum").textContent=enemy.hp;
+ document.getElementById("pbar").style.width=player.hp+"%";
+ document.getElementById("ebar").style.width=enemy.hp+"%";
+}
+
+function move(dir){
+ if(!active)return;
+ player.x+=dir*25;
+ player.x=Math.max(5,Math.min(847,player.x));
+}
+
+function jump(){
+ if(active&&player.ground){
+  player.vy=-14;
+  player.ground=false;
  }
 }
+
+function guard(){
+ if(!active)return;
+ player.guard=true;
+ setTimeout(()=>{if(player)player.guard=false},450);
+}
+
+function hit(type){
+ if(!active||player.cooldown>0)return;
+
+ let damage=type==="punch"?8:
+            type==="kick"?14:28;
+ let range=type==="punch"?100:
+           type==="kick"?130:220;
+
+ player.attack=15;
+ player.cooldown=type==="special"?60:25;
+
+ if(Math.abs(player.x-enemy.x)<range){
+  let actual=enemy.guard?Math.floor(damage*.2):damage;
+  enemy.hp=Math.max(0,enemy.hp-actual);
+  effects.push({x:enemy.x+20,y:280,life:20,text:type==="special"?"必殺!!":"HIT!"});
+  message=type==="special"?"SPECIAL ATTACK!!":"HIT!";
+ }
+ updateUI();
+}
+
+function cpuAttack(){
+ if(enemy.cooldown>0)return;
+ enemy.cooldown=55;
+ enemy.attack=15;
+ if(Math.abs(enemy.x-player.x)<105){
+  let damage=player.guard?2:7;
+  player.hp=Math.max(0,player.hp-damage);
+  effects.push({x:player.x,y:270,life:18,text:"OUCH!"});
+  updateUI();
+ }
+}
+
+function update(){
+ if(!active)return;
+
+ if(keys.a)player.x-=4;
+ if(keys.d)player.x+=4;
+ if(keys.s)player.guard=true;
+ else player.guard=false;
+
+ player.x=Math.max(5,Math.min(847,player.x));
+
+ player.vy+=0.65;
+ player.y+=player.vy;
+
+ if(player.y>=310){
+  player.y=310;
+  player.vy=0;
+  player.ground=true;
+ }
+
+ if(player.cooldown>0)player.cooldown--;
+ if(enemy.cooldown>0)enemy.cooldown--;
+ if(player.attack>0)player.attack--;
+ if(enemy.attack>0)enemy.attack--;
+
+ player.face=enemy.x>=player.x?1:-1;
+ enemy.face=player.x>=enemy.x?1:-1;
+
+ let distance=Math.abs(player.x-enemy.x);
+
+ if(distance>90){
+  enemy.x+=(player.x>enemy.x?1:-1)*1.8;
+ }else if(Math.random()<0.035){
+  cpuAttack();
+ }
+
+ if(enemy.x<5)enemy.x=5;
+ if(enemy.x>847)enemy.x=847;
+
+ for(let fx of effects)fx.life--;
+ effects=effects.filter(fx=>fx.life>0);
+
+ if(player.hp<=0||enemy.hp<=0){
+  active=false;
+  message=player.hp>0?"YOU WIN!!":"YOU LOSE...";
+  document.getElementById("status").textContent=message;
+ }
+}
+
+function drawFighter(f){
+ ctx.save();
+
+ if(f.flash>0)f.flash--;
+
+ ctx.fillStyle=f.color;
+ ctx.fillRect(f.x+8,f.y+30,32,48);
+
+ ctx.fillStyle="#e8bd91";
+ ctx.beginPath();
+ ctx.arc(f.x+24,f.y+15,20,0,Math.PI*2);
+ ctx.fill();
+
+ ctx.fillStyle="#171717";
+ ctx.fillRect(f.x+10,f.y+2,29,8);
+
+ ctx.fillStyle="#111";
+ ctx.fillRect(f.x+9,f.y+72,13,18);
+ ctx.fillRect(f.x+28,f.y+72,13,18);
+
+ ctx.strokeStyle=f.color;
+ ctx.lineWidth=10;
+ ctx.beginPath();
+ ctx.moveTo(f.x+20,f.y+40);
+ ctx.lineTo(f.x+24+f.face*25,f.y+50);
+ ctx.stroke();
+
+ if(f.guard){
+  ctx.strokeStyle="#75eaff";
+  ctx.lineWidth=5;
+  ctx.beginPath();
+  ctx.arc(f.x+24,f.y+45,48,0,Math.PI*2);
+  ctx.stroke();
+ }
+
+ if(f.attack>0){
+  ctx.strokeStyle="#ffdf52";
+  ctx.lineWidth=12;
+  ctx.beginPath();
+  ctx.moveTo(f.x+24,f.y+45);
+  ctx.lineTo(f.x+24+f.face*70,f.y+35);
+  ctx.stroke();
+ }
+
+ ctx.restore();
+}
+
+function draw(){
+ ctx.clearRect(0,0,900,450);
+
+ let gradient=ctx.createLinearGradient(0,0,0,450);
+ gradient.addColorStop(0,"#344768");
+ gradient.addColorStop(1,"#141a2b");
+ ctx.fillStyle=gradient;
+ ctx.fillRect(0,0,900,450);
+
+ // 背景
+ ctx.fillStyle="#d6a64c";
+ ctx.font="bold 30px Arial";
+ ctx.textAlign="center";
+ ctx.fillText("SAMURAI ARENA",450,65);
+
+ ctx.fillStyle="#343b4a";
+ ctx.fillRect(0,400,900,50);
+ ctx.strokeStyle="#d6a64c";
+ ctx.lineWidth=4;
+ ctx.beginPath();
+ ctx.moveTo(0,400);
+ ctx.lineTo(900,400);
+ ctx.stroke();
+
+ if(player&&enemy){
+  drawFighter(player);
+  drawFighter(enemy);
+ }
+
+ for(let fx of effects){
+  ctx.globalAlpha=fx.life/20;
+  ctx.fillStyle="#ffe36a";
+  ctx.font="bold 25px Arial";
+  ctx.fillText(fx.text,fx.x,fx.y-fx.life);
+  ctx.globalAlpha=1;
+ }
+
+ if(!active){
+  ctx.fillStyle="white";
+  ctx.font="bold 34px Arial";
+  ctx.fillText(message,450,180);
+ }
+}
+
+function loop(time){
+ if(time-lastTime>15){
+  update();
+  draw();
+  lastTime=time;
+ }
+ requestAnimationFrame(loop);
+}
+
 document.addEventListener("keydown",e=>{
- keys[e.key.toLowerCase()]=true;
+ let k=e.key.toLowerCase();
+ if([" ","arrowleft","arrowright","arrowup"].includes(k))e.preventDefault();
+ if(keys[k])return;
+ keys[k]=true;
+
+ if(k==="w")jump();
+ if(k==="j")hit("punch");
+ if(k==="k")hit("kick");
+ if(k==="l")hit("special");
 });
+
 document.addEventListener("keyup",e=>{
  keys[e.key.toLowerCase()]=false;
 });
-function drawFighter(f){
- ctx.fillStyle=f.color;
- ctx.fillRect(f.x,f.y,45,90);
- ctx.beginPath();
- ctx.arc(f.x+22,f.y-12,22,0,Math.PI*2);
- ctx.fill();
- if(f.guard){
-  ctx.strokeStyle="cyan";ctx.lineWidth=5;
-  ctx.strokeRect(f.x-10,f.y-30,65,130);
- }
+
+let touchTimer=null;
+function bindHold(button,fn){
+ button.addEventListener("pointerdown",e=>{
+  e.preventDefault();
+  fn();
+ });
 }
-function loop(){
- ctx.clearRect(0,0,800,400);
- ctx.fillStyle="#36445b";
- ctx.fillRect(0,350,800,50);
- ctx.fillStyle="#fff";
- ctx.font="28px Arial";
- ctx.textAlign="center";
- ctx.fillText("SAMURAI ARENA",400,45);
- if(playing){
-  if(keys.a)player.x-=5;
-  if(keys.d)player.x+=5;
-  if(keys.w&&player.y===280)player.vy=-13;
-  player.vy+=0.6;
-  player.y+=player.vy;
-  if(player.y>280){player.y=280;player.vy=0}
-  player.guard=!!keys.s;
-  cpu.x+=player.x>cpu.x?2:-2;
-  if(Math.abs(player.x-cpu.x)<60&&!cpu.guard&&Math.random()<0.025){
-   player.hp=Math.max(0,player.hp-5);
-  }
-  if(keys.j)attack(0);
-  player.x=Math.max(5,Math.min(750,player.x));
-  cpu.x=Math.max(5,Math.min(750,cpu.x));
-  if(player.hp<=0||cpu.hp<=0){
-   playing=false;
-   message=player.hp>0?"YOU WIN!":"YOU LOSE!";
-  }
- }
- if(player&&cpu){
-  drawFighter(player);drawFighter(cpu);
-  document.getElementById("hp").textContent=player.hp;
-  document.getElementById("cpuHp").textContent=cpu.hp;
- }
- ctx.fillStyle="white";
- ctx.fillText(message,400,100);
- requestAnimationFrame(loop);
-}
-loop();
+
+startGame();
+active=false;
+draw();
+requestAnimationFrame(loop);
 </script>
 </body>
 </html>
+
