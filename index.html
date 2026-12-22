@@ -1,1 +1,102 @@
 
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Samurai Fighter</title>
+<style>
+body{margin:0;background:#111827;color:white;text-align:center;font-family:Arial}
+h1{color:orange}
+canvas{width:95%;max-width:800px;background:#26334a;border:3px solid orange}
+button{padding:12px 20px;margin:5px;background:#e85d36;color:white;border:0;border-radius:8px;font-size:17px}
+</style>
+</head>
+<body>
+<h1>⚔ SAMURAI FIGHTER ⚔</h1>
+<p>HP <span id="hp">100</span>　CPU HP <span id="cpuHp">100</span></p>
+<canvas id="game" width="800" height="400"></canvas>
+<p>A/D 移動　W ジャンプ　S ガード　J パンチ　K キック　L 必殺技</p>
+<button onclick="start()">START</button>
+<button onclick="attack(8)">パンチ</button>
+<button onclick="attack(15)">キック</button>
+<button onclick="attack(30)">必殺技</button>
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+let player,cpu,playing=false,keys={},message="STARTを押そう！";
+
+function fighter(x,color){
+ return {x,y:280,hp:100,color,vy:0,guard:false};
+}
+function start(){
+ player=fighter(150,"#29b6f6");
+ cpu=fighter(600,"#ef5350");
+ playing=true;message="FIGHT!";
+}
+function attack(damage){
+ if(!playing)return;
+ if(Math.abs(player.x-cpu.x)<150){
+  if(!cpu.guard)cpu.hp=Math.max(0,cpu.hp-damage);
+  message="HIT!";
+ }
+}
+document.addEventListener("keydown",e=>{
+ keys[e.key.toLowerCase()]=true;
+});
+document.addEventListener("keyup",e=>{
+ keys[e.key.toLowerCase()]=false;
+});
+function drawFighter(f){
+ ctx.fillStyle=f.color;
+ ctx.fillRect(f.x,f.y,45,90);
+ ctx.beginPath();
+ ctx.arc(f.x+22,f.y-12,22,0,Math.PI*2);
+ ctx.fill();
+ if(f.guard){
+  ctx.strokeStyle="cyan";ctx.lineWidth=5;
+  ctx.strokeRect(f.x-10,f.y-30,65,130);
+ }
+}
+function loop(){
+ ctx.clearRect(0,0,800,400);
+ ctx.fillStyle="#36445b";
+ ctx.fillRect(0,350,800,50);
+ ctx.fillStyle="#fff";
+ ctx.font="28px Arial";
+ ctx.textAlign="center";
+ ctx.fillText("SAMURAI ARENA",400,45);
+ if(playing){
+  if(keys.a)player.x-=5;
+  if(keys.d)player.x+=5;
+  if(keys.w&&player.y===280)player.vy=-13;
+  player.vy+=0.6;
+  player.y+=player.vy;
+  if(player.y>280){player.y=280;player.vy=0}
+  player.guard=!!keys.s;
+  cpu.x+=player.x>cpu.x?2:-2;
+  if(Math.abs(player.x-cpu.x)<60&&!cpu.guard&&Math.random()<0.025){
+   player.hp=Math.max(0,player.hp-5);
+  }
+  if(keys.j)attack(0);
+  player.x=Math.max(5,Math.min(750,player.x));
+  cpu.x=Math.max(5,Math.min(750,cpu.x));
+  if(player.hp<=0||cpu.hp<=0){
+   playing=false;
+   message=player.hp>0?"YOU WIN!":"YOU LOSE!";
+  }
+ }
+ if(player&&cpu){
+  drawFighter(player);drawFighter(cpu);
+  document.getElementById("hp").textContent=player.hp;
+  document.getElementById("cpuHp").textContent=cpu.hp;
+ }
+ ctx.fillStyle="white";
+ ctx.fillText(message,400,100);
+ requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
